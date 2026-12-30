@@ -131,14 +131,28 @@ const HouseCard = ({ house, index }) => {
     setHovered(false)
   }
 
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      setHovered((prev) => !prev)
+    }
+  }
+
   return (
     <div
       ref={cardRef}
+      role="button"
+      tabIndex={0}
+      aria-pressed={hovered}
+      aria-label={`House ${house.name} — toggle lore details`}
       className={`house-card house-card--${house.id}`}
       style={{ '--accent': house.accent, '--border': house.borderColor, background: house.bg }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={handleMouseLeave}
       onMouseMove={handleMouseMove}
+      onClick={() => setHovered((prev) => !prev)}
+      onKeyDown={handleKeyDown}
+      onBlur={() => setHovered(false)}
     >
       {/* Corner ornaments */}
       <span className="corner corner-tl" />
@@ -232,10 +246,10 @@ const Section1 = () => {
           <span className="ornament-rune">✦</span>
           <span className="ornament-line" />
         </div>
-        <h1 ref={headingRef} className="section1-title fade-up">
+        <h2 ref={headingRef} className="section1-title fade-up">
           The Noble<br />
           <em>Houses</em>
-        </h1>
+        </h2>
         <p className="section1-subtitle fade-up">
           Seven kingdoms. Six great houses. One Iron Throne.
         </p>

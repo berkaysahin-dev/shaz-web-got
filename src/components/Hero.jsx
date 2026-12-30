@@ -162,8 +162,16 @@ const Hero = () => {
 
   // ─── Preload Frames Sequence ──────────────────────────────────────────────
   useEffect(() => {
+    let cancelled = false
     let loadedCount = 0
-    const images = []
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const framesToLoad = prefersReducedMotion ? 1 : TOTAL_FRAMES
+    const images = new Array(TOTAL_FRAMES)
+    framesRef.current = images
 
     const handleResize = () => {
       if (!canvasRef.current) return
@@ -183,40 +191,53 @@ const Hero = () => {
     if (bodyRef.current)     bodyRef.current.textContent     = ch0.body
     if (sigilRef.current)    sigilRef.current.textContent    = ch0.sigil
 
-    for (let i = 1; i <= TOTAL_FRAMES; i++) {
-      const img = new Image()
-      const formattedNumber = String(i).padStart(4, '0')
-      img.src = `/frames/frame_${formattedNumber}.webp`
+    const CONCURRENCY = 8
+    const readyThreshold = prefersReducedMotion ? 1 : Math.min(30, framesToLoad)
+    let nextFrame = 1
 
-      // A failed frame must still advance the loader, otherwise one 404 or
-      // flaky mobile request leaves the preloader stuck forever.
-      img.onerror = () => {
-        loadedCount++
-        setLoadPercent(Math.round((loadedCount / TOTAL_FRAMES) * 100))
-        if (loadedCount >= Math.min(30, TOTAL_FRAMES)) setIsReady(true)
+    const markDone = (frameNum) => {
+      if (cancelled) return
+      loadedCount++
+      setLoadPercent(Math.round((loadedCount / framesToLoad) * 100))
+      if (frameNum === 1) {
+        drawFrame(0)
       }
-
-      img.onload = () => {
-        loadedCount++
-        const pct = Math.round((loadedCount / TOTAL_FRAMES) * 100)
-        setLoadPercent(pct)
-
-        if (i === 1) {
-          drawFrame(0)
-        }
-
-        // When critical batch is loaded, allow interaction immediately
-        if (loadedCount >= Math.min(30, TOTAL_FRAMES)) {
-          setIsReady(true)
-        }
+      if (loadedCount >= readyThreshold) {
+        setIsReady(true)
       }
-      images.push(img)
     }
 
-    framesRef.current = images
+    const runWorker = () => {
+      if (cancelled || nextFrame > framesToLoad) return
+      const frameNum = nextFrame++
+      const img = new Image()
+      images[frameNum - 1] = img
+
+      const onSettle = () => {
+        markDone(frameNum)
+        runWorker()
+      }
+
+      img.onload = onSettle
+      img.onerror = onSettle
+      img.src = `/frames/frame_${String(frameNum).padStart(4, '0')}.webp`
+    }
+
+    const workerCount = Math.min(CONCURRENCY, framesToLoad)
+    for (let w = 0; w < workerCount; w++) {
+      runWorker()
+    }
 
     return () => {
+      cancelled = true
       window.removeEventListener('resize', handleResize)
+      for (const img of images) {
+        if (img) {
+          img.onload = null
+          img.onerror = null
+        }
+      }
+      framesRef.current = []
     }
   }, [drawFrame])
 
